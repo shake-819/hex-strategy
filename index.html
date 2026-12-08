@@ -1932,6 +1932,8 @@ const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:tru
 renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate=false;
+let lastFrame=0,shadowDirty=true;
 wrap.style.position="relative";wrap.style.overflow="hidden";
 /* The wrap's height used to come from the in-flow 2D canvas. With that canvas
    hidden and the GL layer absolutely positioned, the wrap collapses to ~0px
@@ -2614,12 +2616,13 @@ ui.querySelector("#glZo").onclick=()=>{camDist=Math.min(85,camDist*1.18);};
 /* ---------- main sync + loop ---------- */
 function syncAll(){
   if(!G||!G.tiles)return;
+  shadowDirty=true;
   resize();
   syncTiles();syncCities();syncUnits();syncFx();syncBorders();
 }
 window.__syncScene=syncAll;
 window.__dbg3d=function(){return{tiles:Object.keys(tileGroups).length,cities:Object.keys(cityGroups).length,units:Object.keys(unitGroups).length,cam:camTarget.toArray(),dist:camDist,canvas:[renderer.domElement.width,renderer.domElement.height],sceneChildren:scene.children.length,borders:borderGroup?borderGroup.children.length:-1,rafts:Object.values(unitGroups).filter(r=>r.group.userData.raft&&r.group.userData.raft.visible).length};};
-window.__snap=function(){renderer.render(scene,camera);if(fctx&&front.width>0)fctx.drawImage(renderer.domElement,0,0);return front.toDataURL("image/png");};
+window.__snap=function(){renderer.shadowMap.needsUpdate=true;renderer.render(scene,camera);if(fctx&&front.width>0)fctx.drawImage(renderer.domElement,0,0);return front.toDataURL("image/png");};
 window.__glInfo=function(){const gl=renderer.getContext();return{vendor:gl.getParameter(gl.VENDOR),renderer:gl.getParameter(gl.RENDERER),drawingBuffer:[gl.drawingBufferWidth,gl.drawingBufferHeight]};};
 window.__setCam=function(d,yw,pt){if(d)camDist=d;if(yw!==undefined)camYaw=yw;if(pt!==undefined)camPitch=pt;};
 window.__use3D=true;
@@ -2640,15 +2643,19 @@ renderer.domElement.addEventListener("webglcontextrestored",()=>{resize();if(win
 function tick(){
   requestAnimationFrame(tick);
   const now=performance.now();
+  if(now-lastFrame<32)return;
+  const dtF=Math.min(3.5,(now-lastFrame)/16.7);lastFrame=now;
+  const kp=1-Math.pow(0.7,dtF),kr=1-Math.pow(0.78,dtF);
+  let anyMoving=false;
   applyCam();
   for(const id in unitGroups){
     const rec=unitGroups[id];const grp=rec.group;
     let ox=0,oz=0;
     if(rec.lunge){const p=(now-rec.lunge.t0)/rec.lunge.dur;const amp=rec.lunge.amp||0.45;
       if(p>=1)rec.lunge=null;else{let s;if(p<0.25)s=-0.14*(p/0.25);else if(p<0.6)s=-0.14+(amp+0.14)*((p-0.25)/0.35);else s=amp*(1-(p-0.6)/0.4);ox=rec.lunge.dx*s;oz=rec.lunge.dz*s;}}
-    grp.position.x+=(rec.tx+ox-grp.position.x)*0.3;
-    grp.position.z+=(rec.tz+oz-grp.position.z)*0.3;
-    grp.position.y+=(rec.ty-grp.position.y)*0.3;
+    grp.position.x+=(rec.tx+ox-grp.position.x)*kp;
+    grp.position.z+=(rec.tz+oz-grp.position.z)*kp;
+    grp.position.y+=(rec.ty-grp.position.y)*kp;
     const u=rec.u;
     if(u){const d=unitDef(u);const inner=grp.userData.inner;
       if(d.domain==="air")inner.position.y=0.15+Math.sin(now*0.003+u.id)*0.06;
@@ -2656,8 +2663,9 @@ function tick(){
       let desired=rec.faceYaw;
       if(rec.lunge)desired=Math.atan2(-rec.lunge.dz,rec.lunge.dx);
       else if(Math.hypot(rec.tx-grp.position.x,rec.tz-grp.position.z)>0.07)desired=Math.atan2(-(rec.tz-grp.position.z),rec.tx-grp.position.x);
-      if(desired!==undefined&&desired!==null){rec.faceYaw=desired;let dd2=desired-grp.rotation.y;while(dd2>Math.PI)dd2-=2*Math.PI;while(dd2<-Math.PI)dd2+=2*Math.PI;grp.rotation.y+=dd2*0.22;}
+      if(desired!==undefined&&desired!==null){rec.faceYaw=desired;let dd2=desired-grp.rotation.y;while(dd2>Math.PI)dd2-=2*Math.PI;while(dd2<-Math.PI)dd2+=2*Math.PI;grp.rotation.y+=dd2*kr;}
       const moving2=Math.hypot(rec.tx-grp.position.x,rec.tz-grp.position.z)>0.07||!!rec.lunge;
+      if(moving2)anyMoving=true;
       if(d.domain!=="air"&&d.domain!=="naval"){inner.position.y=moving2?Math.abs(Math.sin(now*0.011+u.id*2.3))*0.05:Math.sin(now*0.0016+u.id)*0.012;inner.rotation.z=moving2?-0.05:0;}
     }
     const bar=grp.userData.bar;if(bar)bar.quaternion.copy(camera.quaternion);
@@ -2692,6 +2700,7 @@ function tick(){
       if(p>0.6)a.mesh.scale.multiplyScalar(0.92);
     }
   }
+  if(shadowDirty||anyMoving||anims.length){renderer.shadowMap.needsUpdate=true;shadowDirty=false;}
   renderer.render(scene,camera);
   if(fctx&&front.width>0)fctx.drawImage(renderer.domElement,0,0);
 }
