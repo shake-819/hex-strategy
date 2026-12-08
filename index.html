@@ -632,7 +632,7 @@ function applyTurnEconomy(civIdx){
   const civ=G.civs[civIdx];if(!civ.alive)return;const y=civTotals(civIdx);const dm=diffMult(civIdx);
   civ.gold+=Math.round(y.g*dm); civ.faith+=y.fa;
   GP_TYPES.forEach(gt=>{civ.gpPoints[gt.key]=(civ.gpPoints[gt.key]||0)+gpRate(civIdx,gt.key);});
-  const erNow=civEra(civ);if(erNow>(civ.govEraSeen||0)){const gain=erNow-(civ.govEraSeen||0);civ.govEraSeen=erNow;civ.govTitlesEarned=(civ.govTitlesEarned||0)+gain;if(civ.isPlayer)log("🎖 新しい時代（"+ERAS[erNow]+"）に入り、総督の称号を"+gain+"個得た");}
+  const erNow=civEra(civ);const tNow=Math.floor(erNow/2),tSeen=Math.floor((civ.govEraSeen||0)/2);if(tNow>tSeen){const gain=tNow-tSeen;civ.govTitlesEarned=(civ.govTitlesEarned||0)+gain;if(civ.isPlayer)log("🎖 時代が大きく進み（"+ERAS[erNow]+"）、総督の称号を"+gain+"個得た");}civ.govEraSeen=erNow;
   if(G.systems.religion&&!G.religions[civIdx]&&civ.faith>=100&&Object.keys(G.religions).length<Math.ceil(G.civs.length/2)&&G.cities.some(c=>c.civ===civIdx)){
     G.religions[civIdx]=CIV(civIdx)[0]+"教";civ.faith-=100;
     const cap=G.cities.find(c=>c.civ===civIdx);cap.religion=civIdx;cap.relPressure=cap.relPressure||{};cap.relPressure[civIdx]=200;
@@ -1159,7 +1159,7 @@ function recruitGov(key){const me=G.civs[G.player];if(govTitlesAvail(me)<1||me.g
 function assignGov(key,cid){const me=G.civs[G.player];const g=me.governors.find(x=>x.key===key);if(!g)return;if(cid)me.governors.forEach(x=>{if(x!==g&&x.cityId===+cid)x.cityId=null;});g.cityId=cid?+cid:null;const gt=GOV_TYPES.find(x=>x.key===key);log("🎖 "+gt.name+(cid?" を "+(G.cities.find(c=>c.id===+cid)||{}).name+" へ配置":" の配置を解除"));renderGovPanel();render();}
 function promoteGov(key){const me=G.civs[G.player];const g=me.governors.find(x=>x.key===key);if(!g||g.level>=3||govTitlesAvail(me)<1)return;g.level++;log("🎖 "+GOV_TYPES.find(x=>x.key===key).name+" が Lv"+g.level+" になった");renderGovPanel();render();}
 function renderGovPanel(){
-  const me=G.civs[G.player];let h="<p class='kv'>🎖 称号: <b>"+govTitlesAvail(me)+"</b> 個使用可能（総獲得 "+(me.govTitlesEarned||0)+"）<br><small>称号は時代が進むごとに+1（開始時1、技術・制度の進んだ方の時代で判定）。総督の任命・昇進に各1つ使う（最大Lv3）。配置はいつでも変更できます（1都市に総督は1人まで）。</small></p>";
+  const me=G.civs[G.player];let h="<p class='kv'>🎖 称号: <b>"+govTitlesAvail(me)+"</b> 個使用可能（総獲得 "+(me.govTitlesEarned||0)+"）<br><small>称号は2つの時代が進むごとに+1（開始時1、最大4。技術・制度の進んだ方の時代で判定）。総督の任命・昇進に各1つ使う（最大Lv3）。配置はいつでも変更できます（1都市に総督は1人まで）。</small></p>";
   GOV_TYPES.forEach(gt=>{const g=(me.governors||[]).find(x=>x.key===gt.key);
     h+="<div class='prod'><b>"+gt.icon+" "+gt.name+"</b>"+(g?" Lv"+g.level+"｜配置: "+(g.cityId?((G.cities.find(c=>c.id===g.cityId)||{}).name||"（都市を失った）"):"未配置"):" <span class='small'>未任命</span>")+"<br><small>"+gt.desc+"</small><div class='act'>";
     if(!g)h+="<button onclick='recruitGov(\""+gt.key+"\")' "+(govTitlesAvail(me)<1?"disabled":"")+">任命する（称号1）</button>";
@@ -1196,8 +1196,8 @@ const GP_LIST={
  merchant:[["マルコ・ポーロ",2],["コジモ・デ・メディチ",3],["アダム・スミス",4],["カーネギー",5],["渋沢栄一",5]],
  artist:[["紫式部",2],["ミケランジェロ",3],["ベートーヴェン",4],["葛飾北斎",4],["ピカソ",6]]
 };
-function gpRate(civIdx,type){const bt=GP_TYPES.find(t=>t.key===type).buildings;return G.cities.filter(c=>c.civ===civIdx).reduce((a,c)=>a+c.buildings.filter(b=>bt.includes(b)).length,0);}
-function gpCost(type){return 120+100*(G.gpNext[type]||0);}
+function gpRate(civIdx,type){const bt=GP_TYPES.find(t=>t.key===type).buildings;return G.cities.filter(c=>c.civ===civIdx).reduce((a,c)=>a+3*c.buildings.filter(b=>bt.includes(b)).length,0);}
+function gpCost(type){return 60+50*(G.gpNext[type]||0);}
 function gpEffectText(type,era){if(type==="general")return "全軍事ユニット: 経験値+"+(8+era*2)+"・HP+25回復";if(type==="scientist")return "研究ポイント +"+(90+era*70);if(type==="merchant")return "金 +"+(130+era*90);return "文化ポイント +"+(90+era*70);}
 function applyGP(civIdx,gp){
   const civ=G.civs[civIdx];const era=gp.era;
