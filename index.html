@@ -514,6 +514,7 @@ function startGame(playerCiv){
   log(pool[0][0]+"（"+pool[0][1]+"）で開始。見えるのは本拠地のまわりだけ。開拓者を選んで都市を建国しよう。");
   render();renderSide();
   if(window.__focusCam){__focusCam(home.q,home.r);}else{const mw=document.getElementById("mapwrap");const[hx,hy]=hexCenter(home.q,home.r);mw.scrollLeft=Math.max(0,hx-mw.clientWidth/2);mw.scrollTop=Math.max(0,hy-mw.clientHeight/2);}
+  saveLS();
 }
 const DIFFS={easy:{mult:0.8,gold:0,extraWarrior:false,extraArcher:false,aggro:0.7},normal:{mult:1,gold:0,extraWarrior:false,extraArcher:false,aggro:1},hard:{mult:1.25,gold:30,extraWarrior:true,extraArcher:false,aggro:1.4},deity:{mult:1.5,gold:60,extraWarrior:true,extraArcher:true,aggro:1.8}};
 function diffMult(civIdx){if(civIdx===G.player||civIdx<0)return 1;const DC=DIFFS[G.difficulty]||DIFFS.normal;return DC.mult;}
@@ -1105,7 +1106,7 @@ function endTurn(){
   if(G.camps&&G.camps.length){const cleared=[];G.camps.forEach(cp=>{const u=G.units.find(x=>x.q===cp.q&&x.r===cp.r);if(u){cleared.push(cp);G.civs[u.civ].gold+=40;if(u.civ===G.player)log("⛺ 蛮族の拠点を制圧した！（金+40）");}});if(cleared.length)G.camps=G.camps.filter(c=>!cleared.includes(c));}
   G.barbs.forEach(b=>b.moveLeft=unitDef(b).move);
   maybeAiDeals();updateVisible();checkVictory();render();renderSide();showPeaceProposal();
-  try{localStorage.setItem("hexciv-save",serializeSave());}catch(e){}
+  if(!G.gameOver)saveLS();
 }
 function civScore(idx){
   const civ=G.civs[idx];let s=Object.keys(civ.techs).length*10+Object.keys(civ.civics).length*8;
@@ -1122,7 +1123,7 @@ function checkVictory(){
   if(G.turn>250){const scores=G.civs.map((c,i)=>[i,civScore(i)]).sort((a,b)=>b[1]-a[1]);const win=scores[0][0]===G.player;
     showEnd((win?"🏆 スコア勝利！ ":"敗北… ")+"最終スコア1位は "+CIV(scores[0][0])[0]+"（"+scores[0][1]+"点）。あなたは "+civScore(G.player)+" 点でした。");return;}
 }
-function showEnd(text){G.gameOver=true;log(text);document.getElementById("civList").innerHTML="<p class='kv'>"+text+"</p><button class='gold' onclick='location.reload()'>もう一度遊ぶ</button>";document.getElementById("startModal").classList.add("open");}
+function showEnd(text){G.gameOver=true;clearLS();log(text);document.getElementById("civList").innerHTML="<p class='kv'>"+text+"</p><button class='gold' onclick='location.reload()'>もう一度遊ぶ</button>";document.getElementById("startModal").classList.add("open");}
 function diploAct(j,act){
   const me=G.civs[G.player],ai=G.civs[j];
   if(act==="war"){setWar(G.player,j,true);if(G.systems.warmonger)me.warmonger=(me.warmonger||0)+10;log(CIV(j)[0]+" に宣戦布告した");}
@@ -1845,6 +1846,20 @@ document.getElementById("btnGov").onclick=renderGov;
 document.getElementById("btnHelp").onclick=()=>document.getElementById("helpModal").classList.add("open");
 document.getElementById("btnTurn").onclick=()=>{endTurn();};
 function serializeSave(){return JSON.stringify({app:"hexciv",v:2,W:W,H:H,G:G});}
+function saveLS(){try{localStorage.setItem("hexciv-save",serializeSave());}catch(e){}}
+function clearLS(){try{localStorage.removeItem("hexciv-save");}catch(e){}}
+function refreshResumeBox(){
+  const box=document.getElementById("resumeBox");if(!box)return;
+  let html="";
+  try{const s=localStorage.getItem("hexciv-save");
+    if(s){const d=JSON.parse(s);const g=d.G||d;const civName=(g.civPool&&g.civPool[g.player])?g.civPool[g.player][0]:"";const nCities=(g.cities||[]).filter(c=>c.civ===g.player).length;
+      const persist=(location.protocol==="https:"||location.protocol==="http:")?"ブラウザに自動保存されています（ブラウザを閉じても残ります）":"この開き方ではブラウザを閉じると消えます（確実な保存はコード/ファイル方式）";
+      html="<div class='kv' style='margin:8px 0;padding:10px;border:1px solid #f0c94a;border-radius:8px'><b>💾 セーブデータがあります</b><br><button class='gold' onclick='resumeLocal()'>▶ 続きから（"+civName+"・ターン "+g.turn+"・都市 "+nCities+"）</button> <button onclick='deleteLocalSave()'>🗑 削除</button><br><span class='small'>"+persist+"。はじめから遊ぶ場合は、下の文明を選んでください</span></div>";}
+  }catch(e){}
+  box.innerHTML=html;
+}
+function deleteLocalSave(){clearLS();refreshResumeBox();}
+
 function retrofitSeaRes(){
   const seas=Object.values(G.tiles).filter(t=>t.t==="coast");
   if(!seas.length)return;
@@ -1869,6 +1884,7 @@ function restoreSave(data){
   closeModal("startModal");updateVisible();render();renderSide();showPeaceProposal();
   const cap=G.cities.find(c=>c.civ===G.player);
   if(cap){if(window.__focusCam){__focusCam(cap.q,cap.r);}else{const mw2=document.getElementById("mapwrap");const[hx,hy]=hexCenter(cap.q,cap.r);mw2.scrollLeft=Math.max(0,hx-mw2.clientWidth/2);mw2.scrollTop=Math.max(0,hy-mw2.clientHeight/2);}}
+  saveLS();
 }
 function resumeLocal(){let s=null;try{s=localStorage.getItem("hexciv-save");}catch(e){}
   if(s){try{restoreSave(s);log("読み込みました（ターン "+G.turn+"）");}catch(e){log("読み込みに失敗しました");}}
@@ -1890,7 +1906,7 @@ async function loadFromCode(){const code=document.getElementById("saveCodeIn").v
   try{const s=await decodeSave(code);restoreSave(s);closeModal("saveModal");log("🔑 コードから読み込みました（ターン "+G.turn+"／都市 "+G.cities.filter(c=>c.civ===G.player).length+"）");}
   catch(err){log("読み込みに失敗しました：コードが途中で切れていないか確認してください");}}
 document.getElementById("btnSave").onclick=async()=>{ if(!G){log("まだゲームが始まっていません");return;}
-  try{localStorage.setItem("hexciv-save",serializeSave());}catch(e){}
+  saveLS();
   const ta=document.getElementById("saveCodeOut");ta.value="作成中…";openSaveModal();
   ta.value=await encodeSave();
   log("💾 セーブコードを作成しました。コピーして保管してください（ターン "+G.turn+"）");};
@@ -1900,7 +1916,7 @@ document.getElementById("saveFileInput").addEventListener("change",e=>{const f=e
   r.readAsText(f);e.target.value="";});
 // start screen
 (function(){let h="";CIVS.forEach((c,i)=>{const av=(typeof AVATARS!=="undefined"&&AVATARS[c.tag])?AVATARS[c.tag]:"";h+="<div class='civcard' onclick='startGame("+i+")'><img class='cc-av' style='border-color:"+c[2]+"' src='"+av+"' alt='"+c[1]+"'><div class='cc-main'><div class='cc-names'><span class='cc-civ' style='color:"+c[2]+"'>"+c[0]+"</span><span class='cc-leader'>"+c[1]+"</span><span class='cc-pers'>"+c[8]+"</span></div><div class='cc-row'><span class='cc-lab'>スキル</span>"+c[3]+"</div><div class='cc-row'><span class='cc-lab u'>固有</span>"+(c[5]?("<b>"+c[6]+"</b> ― "+c[7]):"なし")+"</div></div></div>";});document.getElementById("civList").innerHTML=h;
-try{const s=localStorage.getItem("hexciv-save");if(s){const d=JSON.parse(s);const t=(d.G?d.G.turn:d.turn);document.getElementById("resumeBox").innerHTML="<div class='kv' style='margin:8px 0'><button class='gold' onclick='resumeLocal()'>▶ 前回の続きから（ターン "+t+"）</button> <span class='small'>※同じブラウザで開き直したときだけ使えます。確実なのはセーブファイル方式です</span></div>";}}catch(e){}
+refreshResumeBox();
 })();
 </script>
 <script>
