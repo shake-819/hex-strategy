@@ -1198,10 +1198,10 @@ const GP_LIST={
 };
 function gpRate(civIdx,type){const bt=GP_TYPES.find(t=>t.key===type).buildings;return G.cities.filter(c=>c.civ===civIdx).reduce((a,c)=>a+3*c.buildings.filter(b=>bt.includes(b)).length,0);}
 function gpCost(type){return 60+50*(G.gpNext[type]||0);}
-function gpEffectText(type,era){if(type==="general")return "全軍事ユニット: 経験値+"+(8+era*2)+"・HP+25回復";if(type==="scientist")return "研究ポイント +"+(90+era*70);if(type==="merchant")return "金 +"+(130+era*90);return "文化ポイント +"+(90+era*70);}
+function gpEffectText(type,era){if(type==="general")return "全軍事ユニット: 1段階昇進可能に・HP+25回復";if(type==="scientist")return "研究ポイント +"+(90+era*70);if(type==="merchant")return "金 +"+(130+era*90);return "文化ポイント +"+(90+era*70);}
 function applyGP(civIdx,gp){
   const civ=G.civs[civIdx];const era=gp.era;
-  if(gp.type==="general"){G.units.filter(u=>u.civ===civIdx&&(unitDef(u).melee>0||unitDef(u).ranged>0)).forEach(u=>{u.xp+=(8+era*2);u.hp=Math.min(unitMaxHp(u),u.hp+25);});if(civ.isPlayer)log("🗡 "+gp.name+" の能力: 全軍事ユニットが経験値+"+(8+era*2)+"・HP+25回復");}
+  if(gp.type==="general"){G.units.filter(u=>u.civ===civIdx&&(unitDef(u).melee>0||unitDef(u).ranged>0)).forEach(u=>{const nx=PROMO_XP[(u.promos||[]).length];if(nx!==undefined&&u.xp<nx)u.xp=nx;u.hp=Math.min(unitMaxHp(u),u.hp+25);});if(civ.isPlayer)log("🗡 "+gp.name+" の能力: 全軍事ユニットが1段階昇進可能に・HP+25回復");}
   if(gp.type==="scientist"){if(!civ.curTech)autoPickTech(civ);civ.techPts+=(90+era*70);if(civ.isPlayer)log("🔬 "+gp.name+" の能力: 研究ポイント +"+(90+era*70));}
   if(gp.type==="merchant"){civ.gold+=(130+era*90);if(civ.isPlayer)log("💰 "+gp.name+" の能力: 金 +"+(130+era*90));}
   if(gp.type==="artist"){if(!civ.curCivic)autoPickCivic(civ);civ.civicPts+=(90+era*70);if(civ.isPlayer)log("🎨 "+gp.name+" の能力: 文化ポイント +"+(90+era*70));}
