@@ -1928,12 +1928,13 @@ try{
 
 const wrap=document.getElementById("mapwrap");
 const cv2=document.getElementById("map");
-const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
-renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
-renderer.shadowMap.enabled=true;
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(1,window.devicePixelRatio||1));
+renderer.shadowMap.enabled=false;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate=false;
 let lastFrame=0,shadowDirty=true;
+let lastInteract=performance.now(),wasMoving=false,dragging=0;
 wrap.style.position="relative";wrap.style.overflow="hidden";
 /* The wrap's height used to come from the in-flow 2D canvas. With that canvas
    hidden and the GL layer absolutely positioned, the wrap collapses to ~0px
@@ -1951,7 +1952,7 @@ renderer.domElement.style.display="block";
 const front=document.createElement("canvas");
 front.style.cssText="position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;";
 glDiv.appendChild(front);
-const fctx=front.getContext("2d");
+const fctx=front.getContext("2d");front.width=1;front.height=1;
 cv2.style.display="none";
 window.__glDiv=glDiv;
 
@@ -1962,7 +1963,7 @@ const camera=new THREE.PerspectiveCamera(46,1,0.1,500);
 scene.add(new THREE.HemisphereLight(0xcfe8ff,0x2a2018,0.75));
 const sun=new THREE.DirectionalLight(0xfff2d8,0.95);
 sun.castShadow=true;
-sun.shadow.mapSize.set(2048,2048);
+sun.shadow.mapSize.set(1024,1024);
 sun.shadow.camera.left=-34;sun.shadow.camera.right=34;sun.shadow.camera.top=34;sun.shadow.camera.bottom=-34;
 sun.shadow.camera.far=120;sun.shadow.bias=-0.0006;
 scene.add(sun);scene.add(sun.target);
@@ -2603,6 +2604,11 @@ dom.addEventListener("pointerup",e=>{
 });
 dom.addEventListener("pointercancel",e=>{delete pointers[e.pointerId];});
 dom.addEventListener("wheel",e=>{e.preventDefault();camDist=Math.max(11,Math.min(85,camDist*(1+Math.sign(e.deltaY)*0.09)));},{passive:false});
+dom.addEventListener("pointerdown",()=>{lastInteract=performance.now();dragging++;});
+dom.addEventListener("pointerup",()=>{dragging=Math.max(0,dragging-1);});
+dom.addEventListener("pointercancel",()=>{dragging=Math.max(0,dragging-1);});
+dom.addEventListener("pointermove",()=>{lastInteract=performance.now();});
+dom.addEventListener("wheel",()=>{lastInteract=performance.now();},{passive:true});
 /* overlay buttons */
 const ui=document.createElement("div");
 ui.style.cssText="position:absolute;right:8px;top:8px;z-index:5;display:flex;gap:4px;";
@@ -2622,18 +2628,16 @@ function syncAll(){
 }
 window.__syncScene=syncAll;
 window.__dbg3d=function(){return{tiles:Object.keys(tileGroups).length,cities:Object.keys(cityGroups).length,units:Object.keys(unitGroups).length,cam:camTarget.toArray(),dist:camDist,canvas:[renderer.domElement.width,renderer.domElement.height],sceneChildren:scene.children.length,borders:borderGroup?borderGroup.children.length:-1,rafts:Object.values(unitGroups).filter(r=>r.group.userData.raft&&r.group.userData.raft.visible).length};};
-window.__snap=function(){renderer.shadowMap.needsUpdate=true;renderer.render(scene,camera);if(fctx&&front.width>0)fctx.drawImage(renderer.domElement,0,0);return front.toDataURL("image/png");};
+window.__snap=function(){renderer.render(scene,camera);return renderer.domElement.toDataURL("image/png");};
 window.__glInfo=function(){const gl=renderer.getContext();return{vendor:gl.getParameter(gl.VENDOR),renderer:gl.getParameter(gl.RENDERER),drawingBuffer:[gl.drawingBufferWidth,gl.drawingBufferHeight]};};
 window.__setCam=function(d,yw,pt){if(d)camDist=d;if(yw!==undefined)camYaw=yw;if(pt!==undefined)camPitch=pt;};
 window.__use3D=true;
 function resize(){
   const w=wrap.clientWidth||800,h=wrap.clientHeight||500;
   if(renderer.domElement.width!==Math.floor(w*renderer.getPixelRatio())||camera.aspect!==w/h){
-    renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();
+    renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();lastInteract=performance.now();
   }
-  if(front.width!==renderer.domElement.width||front.height!==renderer.domElement.height){
-    front.width=renderer.domElement.width;front.height=renderer.domElement.height;
-  }
+
 }
 setInterval(resize,600);resize();
 window.addEventListener("resize",resize);
@@ -2643,7 +2647,10 @@ renderer.domElement.addEventListener("webglcontextrestored",()=>{resize();if(win
 function tick(){
   requestAnimationFrame(tick);
   const now=performance.now();
-  if(now-lastFrame<32)return;
+  if(shadowDirty)lastInteract=now;
+  const idle=(now-lastInteract>2500)&&!anims.length&&!wasMoving;
+  if(idle){if(now-lastFrame<250)return;lastFrame=now;return;}
+  if(now-lastFrame<(dragging>0?32:50))return;
   const dtF=Math.min(3.5,(now-lastFrame)/16.7);lastFrame=now;
   const kp=1-Math.pow(0.7,dtF),kr=1-Math.pow(0.78,dtF);
   let anyMoving=false;
@@ -2700,9 +2707,9 @@ function tick(){
       if(p>0.6)a.mesh.scale.multiplyScalar(0.92);
     }
   }
+  wasMoving=anyMoving;
   if(shadowDirty||anyMoving||anims.length){renderer.shadowMap.needsUpdate=true;shadowDirty=false;}
   renderer.render(scene,camera);
-  if(fctx&&front.width>0)fctx.drawImage(renderer.domElement,0,0);
 }
 tick();
 /* keep unit records pointing at live unit objects */
