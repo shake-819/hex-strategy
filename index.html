@@ -233,7 +233,7 @@ input[type=number]{background:#1e2740;color:#e8e4d8;border:1px solid #55648c;bor
 <div class="modal" id="helpModal"><div class="box">
 <h3 style="color:#f0c94a">遊び方</h3>
 <div class="kv" style="line-height:1.7">
-<p>・<b>ユニット選択</b>：自分のユニットをクリック。光ったマスをクリックで移動、敵ユニット／敵都市をクリックで攻撃（射程内のみ）。<b>他国のユニット・都市は、🤝外交で宣戦布告して戦争状態でないと攻撃できません。都市は近接攻撃でHPを0にすると占領して自国の都市になります（遠隔攻撃ではHP1までしか減らせません）。都市に守備ユニットがいる場合は、先にそちらを倒してから、都市のHPを近接攻撃で0にする必要があります</b>（お互いに）。同じく、<b>他国の領土には戦争状態でないと入れません</b>（講和すると領内にいたユニットは外へ出されます）。赤い「蛮」バッジの蛮族だけは例外で、いつでも攻撃でき、向こうからも襲ってきます。敵ユニットをクリックすると正体（国名／蛮族）とHPが右パネルに出ます。</p>
+<p>・<b>ユニット選択</b>：自分のユニットをクリック。光ったマスをクリックで移動、敵ユニット／敵都市をクリックで攻撃（射程内のみ）。<b>他国のユニット・都市は、🤝外交で宣戦布告して戦争状態でないと攻撃できません。都市は近接攻撃でHPを0にすると占領して自国の都市になります（遠隔攻撃ではHP1までしか減らせません）。占領した都市の領土はそのまま自国のものになります（隣の都市の領土は奪えません。タイルをクリックすると、どの都市の領土か表示されます）。都市に守備ユニットがいる場合は、先にそちらを倒してから、都市のHPを近接攻撃で0にする必要があります</b>（お互いに）。同じく、<b>他国の領土には戦争状態でないと入れません</b>（講和すると領内にいたユニットは外へ出されます）。赤い「蛮」バッジの蛮族だけは例外で、いつでも攻撃でき、向こうからも襲ってきます。敵ユニットをクリックすると正体（国名／蛮族）とHPが右パネルに出ます。</p>
 <p>・<b>建国</b>：開拓者を選んで「都市を建国」。都市から3マス以上離れた場所にのみ建てられます。都市の周囲が領土になり、人口分だけ周囲のマスの産出（食料・生産・金・科学・文化・信仰）が入ります。</p>
 <p>・<b>都市</b>：都市をクリックすると生産を選べます。人口は食料 surplus で増えます。<b>領土は本作と同じく1マスずつ</b>：都市の文化産出がたまると、周囲で一番価値の高いマスから順に1マスずつ領土が広がります（最大で都市から3マス先まで）。労働者は資源マスで「改良」すると産出+1。</p>
 <p>・<b>研究</b>：技術ツリー（75種）から前提を満たしたものを選択。制度ツリー（36種）は文化で進み、政府の解放や恒常ボーナスが付きます。</p>
@@ -584,7 +584,7 @@ function civHasResource(civIdx,resName){
   if(!resName)return true;const civ=G.civs[civIdx];if(!resVisible(civ,resName))return false;
   return resCount(civIdx,resName)>0;
 }
-function cityTiles(city){return Object.values(G.tiles).filter(t=>t.owner===city.civ&&dist([t.q,t.r],[city.q,city.r])<=3);}
+function cityTiles(city){return Object.values(G.tiles).filter(t=>t.city===city.id&&t.owner===city.civ);}
 function cityYields(city){
   const worked=cityTiles(city).map(t=>({t,y:tileYield(t,city.civ)})).sort((a,b)=>((b.y.f+b.y.p+b.y.g+b.y.s)-(a.y.f+a.y.p+a.y.g+a.y.s)));
   let y={f:2,p:1,g:2,s:3,c:2,fa:0}; // city center (palace-like bonus included)
@@ -650,7 +650,7 @@ function applyTurnEconomy(civIdx){
     if(city.foodStock>=need){city.foodStock-=need;city.pop++;if(civ.isPlayer)log(city.name+" の人口が "+city.pop+" に増加");}
     // border growth: one tile at a time, driven by the city's culture
     city.borderPts=(city.borderPts||0)+Math.max(1,Math.round(yy.c*govBorderMult(city)*(CIV(civIdx).tag==="russia"?2:1)));
-    const ownedN=Object.values(G.tiles).filter(t=>t.owner===civIdx&&dist([t.q,t.r],[city.q,city.r])<=3).length;
+    const ownedN=Object.values(G.tiles).filter(t=>t.city===city.id).length;
     const bcost=6+Math.max(0,ownedN-7)*3;
     if(city.borderPts>=bcost){city.borderPts-=bcost;expandOneTile(city);}
     let besieged=false;
@@ -747,11 +747,11 @@ function expandOneTile(city){
   cands.forEach(t=>{const y=tileYield(t,city.civ);let s=y.f*1.2+y.p*1.2+y.g+y.s*1.1+y.c+y.fa;
     if(t.res)s+=5; if(TERRAIN[t.t].water)s-=2; if(t.t==="mountain")s-=1; s+=Math.random()*0.5;
     if(s>bs){bs=s;best=t;}});
-  if(best){best.owner=city.civ;if(city.civ===G.player)log("🗺 "+city.name+" の領土が1マス拡大した（文化による国境成長）");}
+  if(best){best.owner=city.civ;best.city=city.id;if(city.civ===G.player)log("🗺 "+city.name+" の領土が1マス拡大した（文化による国境成長）");}
 }
 function claimTiles(city){
-  for(let r=0;r<H;r++)for(let q=0;q<W;q++){const t=tileAt(q,r);if(dist([q,r],[city.q,city.r])<=city.radius&&t.owner===-1)t.owner=city.civ;}
-  const ct=tileAt(city.q,city.r);ct.owner=city.civ;
+  for(let r=0;r<H;r++)for(let q=0;q<W;q++){const t=tileAt(q,r);if(dist([q,r],[city.q,city.r])<=city.radius&&t.owner===-1){t.owner=city.civ;t.city=city.id;}}
+  const ct=tileAt(city.q,city.r);ct.owner=city.civ;ct.city=city.id;
 }
 function autoPickTech(civ){
   if(civ.curTech)return;
@@ -875,12 +875,22 @@ function attack(attacker,targetQ,targetR){
   if(attacker.hp<=0){ if(attacker.isBarb)G.barbs=G.barbs.filter(x=>x!==attacker); else {G.units=G.units.filter(x=>x!==attacker); if(G.sel===attacker)G.sel=null;} }
   return true;
 }
+function flipCityTiles(city,old,newCiv){
+  // A city takes exactly its own territory with it: every tile recorded as
+  // belonging to this city (t.city), wherever it lies. Neighboring cities
+  // keep their tiles; third-party tiles never flip.
+  Object.values(G.tiles).forEach(t=>{
+    if(t.city===city.id){t.owner=newCiv;return;}
+    const dd=dist([t.q,t.r],[city.q,city.r]);
+    if(dd===0||(dd<=1&&t.owner===-1)){t.owner=newCiv;t.city=city.id;}
+  });
+}
 function captureCity(city,attacker){
   const old=city.civ;city.civ=attacker.civ;city.hp=Math.round(city.maxHp/2);city.pop=Math.max(1,city.pop-1);city.prodKey=null;city.prodPts=0;city.queue=[];city.prodStore={};
   if(G.systems&&G.systems.warmonger&&attacker.civ>=0)G.civs[attacker.civ].warmonger=(G.civs[attacker.civ].warmonger||0)+20;
   const suffix=(city.name.split("・")[1]||"新領");const aCities=G.cities.filter(c=>c.civ===attacker.civ).length;
   city.name=CIV(attacker.civ)[0]+"・"+((suffix==="首都"&&aCities>1)?CITYNAMES[aCities%CITYNAMES.length]:suffix);
-  Object.values(G.tiles).forEach(t=>{const dd=dist([t.q,t.r],[city.q,city.r]);if(dd<=1||(t.owner===old&&dd<=3))t.owner=city.civ;});
+  flipCityTiles(city,old,attacker.civ);
   if(old===G.player||attacker.civ===G.player)log("⚔️ "+CIV(attacker.civ)[0]+" が都市「"+city.name+"」を占領！（元 "+CIV(old)[0]+"）");
   G.civs[old].rel[attacker.civ]=Math.max(-100,(G.civs[old].rel[attacker.civ]||0)-40);
   (G.civs[old].governors||[]).forEach(g=>{if(g.cityId===city.id)g.cityId=null;});
@@ -950,7 +960,7 @@ function occStep(civIdx){
     if(!valid){t.occ=null;if(u)u.occupying=false;return;}
     t.occ.n++;
     if(t.occ.n>=occNeedFor(civIdx,t)){
-      const prev=t.owner;t.owner=civIdx;t.occ=null;u.occupying=false;
+      const prev=t.owner;t.owner=civIdx;{let nc=null,nd=4;G.cities.forEach(c=>{if(c.civ!==civIdx)return;const d=dist([t.q,t.r],[c.q,c.r]);if(d<nd){nd=d;nc=c;}});t.city=nc?nc.id:null;}t.occ=null;u.occupying=false;
       if(civIdx===G.player)log("⛳ "+CIV(prev)[0]+" のタイルを占領した！"+(t.res?"（資源「"+t.res+"」を獲得）":""));
       if(prev===G.player)log("⛳ "+CIV(civIdx)[0]+" にタイルを占領された！");
     }
@@ -1349,7 +1359,7 @@ function transferCity(city,newCiv){
   city.civ=newCiv;city.prodKey=null;city.prodPts=0;city.queue=[];city.prodStore={};
   const suffix=(city.name.split("・")[1]||"新領");const aCities=G.cities.filter(c=>c.civ===newCiv).length;
   city.name=CIV(newCiv)[0]+"・"+((suffix==="首都"&&aCities>1)?CITYNAMES[aCities%CITYNAMES.length]:suffix);
-  Object.values(G.tiles).forEach(t=>{const dd=dist([t.q,t.r],[city.q,city.r]);if(dd<=1||(t.owner===old&&dd<=3))t.owner=newCiv;});
+  flipCityTiles(city,old,newCiv);
   syncCityHp(city);
   if(old===G.player||newCiv===G.player)log("🏛 都市「"+city.name+"」が "+CIV(old)[0]+" から "+CIV(newCiv)[0]+" へ譲渡された");
   (G.civs[old].governors||[]).forEach(g=>{if(g.cityId===city.id)g.cityId=null;});
@@ -1630,7 +1640,7 @@ function renderSide(){
   if(G.selTile){const t=G.selTile;tt.textContent="🗺 タイル ("+t.q+","+t.r+")";
     if(!G.explored[key(t.q,t.r)]){el.innerHTML="<div class='kv'>未探索のタイル。ユニットを近づけると地形や資源が分かります。</div>";return;}
     const T=TERRAIN[t.t];const y=tileYield(t,G.player);
-    let h="<div class='kv'><b>"+T.name+"</b>"+(t.hills?"・⛰ 丘陵":t.forest?"・🌲 森林":"")+(t.road?"・🛣 道路":"")+(t.fort?"・🏯 要塞":"")+"<br>所有: "+(t.owner>=0?CIV(t.owner)[0]:"なし（無主地）")+"<br>産出: 🌾"+y.f+" 🔨"+y.p+" 💰"+y.g+" 🔬"+y.s+" 📜"+y.c+" ⛩"+y.fa+"<br>移動コスト: "+(t.t==="mountain"?"通行不可":TERRAIN[t.t].water?"1（水上のみ）":(t.hills||t.forest)?"2":"1")+(t.road?"（道路で軽減）":"")+"｜戦闘時の防御: "+((t.hills||t.forest)?"+3":"±0")+(t.fort?"+5（要塞・自軍のみ）":"")+"</div>";
+    let h="<div class='kv'><b>"+T.name+"</b>"+(t.hills?"・⛰ 丘陵":t.forest?"・🌲 森林":"")+(t.road?"・🛣 道路":"")+(t.fort?"・🏯 要塞":"")+"<br>所有: "+(t.owner>=0?CIV(t.owner)[0]+(()=>{const cc=G.cities.find(c=>c.id===t.city);return cc?"（"+cc.name+"の領土）":"";})():"なし（無主地）")+"<br>産出: 🌾"+y.f+" 🔨"+y.p+" 💰"+y.g+" 🔬"+y.s+" 📜"+y.c+" ⛩"+y.fa+"<br>移動コスト: "+(t.t==="mountain"?"通行不可":TERRAIN[t.t].water?"1（水上のみ）":(t.hills||t.forest)?"2":"1")+(t.road?"（道路で軽減）":"")+"｜戦闘時の防御: "+((t.hills||t.forest)?"+3":"±0")+(t.fort?"+5（要塞・自軍のみ）":"")+"</div>";
     if(t.res){const rl=RESLIST.find(x=>x[0]===t.res);
       if(rl&&resVisible(G.civs[G.player],t.res)){h+="<div class='kv'>"+rl[1]+" <b>"+t.res+"</b>（"+(rl[2]==="lux"?"💎 高級資源":rl[2]==="strat"?"⚙ 戦略資源":"🍞 ボーナス資源")+"）"+(t.improved?"<br>🔨 改良済み（産出+1）":"<br>労働者を置いて「改良」すると産出+1")+"</div>";}
       else h+="<div class='kv'>❔ 何か埋まっているようだ（対応する技術を研究すると判明）</div>";}
@@ -1880,6 +1890,8 @@ function restoreSave(data){
   G.gpNext=G.gpNext||{general:0,scientist:0,merchant:0,artist:0};G.gpLog=G.gpLog||[];if(G.pendingDeal===undefined)G.pendingDeal=null;
   G.civs.forEach(cv=>{cv.gpPoints=cv.gpPoints||{general:0,scientist:0,merchant:0,artist:0};cv.gpOwned=cv.gpOwned||[];cv.governors=cv.governors||[];if(cv.civicCount===undefined)cv.civicCount=Object.keys(cv.civics||{}).length;if(cv.govTitlesEarned===undefined)cv.govTitlesEarned=1+Math.floor(cv.civicCount/2);if(cv.govEraSeen===undefined)cv.govEraSeen=civEra(cv);});
   retrofitSeaRes(); // saves from before sea resources existed get them sprinkled onto coast tiles
+  // old saves: tiles have no owning city recorded; assign the nearest own city (within 3)
+  Object.values(G.tiles).forEach(t=>{if(t.city!==undefined)return;if(t.owner<0){t.city=null;return;}let nc=null,nd=4;G.cities.forEach(c=>{if(c.civ!==t.owner)return;const d=dist([t.q,t.r],[c.q,c.r]);if(d<nd){nd=d;nc=c;}});t.city=nc?nc.id:null;});
   G.cities.forEach(syncCityHp); // heal stale city HP from older saves
   closeModal("startModal");updateVisible();render();renderSide();showPeaceProposal();
   const cap=G.cities.find(c=>c.civ===G.player);
@@ -1952,7 +1964,7 @@ renderer.domElement.style.display="block";
 const front=document.createElement("canvas");
 front.style.cssText="position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;";
 glDiv.appendChild(front);
-const fctx=front.getContext("2d");front.width=1;front.height=1;
+const fctx=front.getContext("2d");
 cv2.style.display="none";
 window.__glDiv=glDiv;
 
@@ -2628,7 +2640,7 @@ function syncAll(){
 }
 window.__syncScene=syncAll;
 window.__dbg3d=function(){return{tiles:Object.keys(tileGroups).length,cities:Object.keys(cityGroups).length,units:Object.keys(unitGroups).length,cam:camTarget.toArray(),dist:camDist,canvas:[renderer.domElement.width,renderer.domElement.height],sceneChildren:scene.children.length,borders:borderGroup?borderGroup.children.length:-1,rafts:Object.values(unitGroups).filter(r=>r.group.userData.raft&&r.group.userData.raft.visible).length};};
-window.__snap=function(){renderer.render(scene,camera);return renderer.domElement.toDataURL("image/png");};
+window.__snap=function(){renderer.shadowMap.needsUpdate=true;renderer.render(scene,camera);if(fctx&&front.width>0)fctx.drawImage(renderer.domElement,0,0);return front.toDataURL("image/png");};
 window.__glInfo=function(){const gl=renderer.getContext();return{vendor:gl.getParameter(gl.VENDOR),renderer:gl.getParameter(gl.RENDERER),drawingBuffer:[gl.drawingBufferWidth,gl.drawingBufferHeight]};};
 window.__setCam=function(d,yw,pt){if(d)camDist=d;if(yw!==undefined)camYaw=yw;if(pt!==undefined)camPitch=pt;};
 window.__use3D=true;
@@ -2637,7 +2649,9 @@ function resize(){
   if(renderer.domElement.width!==Math.floor(w*renderer.getPixelRatio())||camera.aspect!==w/h){
     renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();lastInteract=performance.now();
   }
-
+  if(front.width!==renderer.domElement.width||front.height!==renderer.domElement.height){
+    front.width=renderer.domElement.width;front.height=renderer.domElement.height;lastInteract=performance.now();
+  }
 }
 setInterval(resize,600);resize();
 window.addEventListener("resize",resize);
@@ -2710,6 +2724,7 @@ function tick(){
   wasMoving=anyMoving;
   if(shadowDirty||anyMoving||anims.length){renderer.shadowMap.needsUpdate=true;shadowDirty=false;}
   renderer.render(scene,camera);
+  if(fctx&&front.width>0)fctx.drawImage(renderer.domElement,0,0);
 }
 tick();
 /* keep unit records pointing at live unit objects */
